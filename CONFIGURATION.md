@@ -984,6 +984,11 @@ has moved, so a palm or thumb resting on the trackpad opens nothing. The zoom
 follows the fingers, and lifting them finishes it the way they were moving, or, if they had stopped, when they had gone past
 halfway. A flick needs 15% of the way, so a twitch of the fingers opens
 nothing.
+From a native fullscreen Space, the swipe shows the fullscreen indicator.
+Lifting to commit opens the Overview on the desktop with the macOS Space
+transition. Cancelling leaves the fullscreen app in place. The keyboard and
+`toggle-overview` use the same desktop transition.
+
 Once the Overview has changed since it opened, for example after scrolling,
 or with animations off, closing waits for the fingers to lift.
 

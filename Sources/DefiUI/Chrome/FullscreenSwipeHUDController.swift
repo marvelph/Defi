@@ -21,12 +21,17 @@ public struct FullscreenSwipeTarget: Sendable, Equatable {
   public let label: String
   public let processID: Int32?
   public let isWorkspace: Bool
+  public let centered: Bool
 
-  public init(direction: Direction, label: String, processID: Int32? = nil, isWorkspace: Bool = false) {
+  public init(
+    direction: Direction, label: String, processID: Int32? = nil, isWorkspace: Bool = false,
+    centered: Bool = false
+  ) {
     self.direction = direction
     self.label = label
     self.processID = processID
     self.isWorkspace = isWorkspace
+    self.centered = centered
   }
 }
 
@@ -68,13 +73,14 @@ final class FullscreenSwipeHUDModel {
   var label: String = ""
   var icon: NSImage?
   var isWorkspace: Bool = false
+  var centered = false
   var progress: Double = 0
   var overpull: Double = 0
   var armed: Bool = false
   var visible: Bool = false
 }
 
-/// Edge-anchored Liquid Glass pill shown over a native fullscreen Space while a swipe is in
+/// Liquid Glass pill shown over a native fullscreen Space while a swipe is in
 /// progress. The NSPanel is positioned once per target; per-frame motion runs purely on GPU
 /// transforms inside SwiftUI so tracking stays 120 fps.
 @MainActor
@@ -114,6 +120,7 @@ public final class FullscreenSwipeHUDController {
     if targetChanged {
       let (displayName, icon) = resolvedPresentation(for: state.target)
       model.direction = state.target.direction
+      model.centered = state.target.centered
       model.label = displayName
       model.icon = icon
       model.isWorkspace = state.target.isWorkspace
@@ -121,7 +128,7 @@ public final class FullscreenSwipeHUDController {
       activeMonitorID = monitorID
       let size = Self.stageSize
       let origin = panelOrigin(
-        for: state.target.direction, size: size, frame: screen.frame, visibleFrame: screen.visibleFrame)
+        for: state.target, size: size, frame: screen.frame, visibleFrame: screen.visibleFrame)
       panel.setFrame(CGRect(origin: origin, size: size), display: true)
     }
 
@@ -175,11 +182,14 @@ public final class FullscreenSwipeHUDController {
   }
 
   private func panelOrigin(
-    for direction: FullscreenSwipeTarget.Direction, size: CGSize, frame: CGRect, visibleFrame: CGRect
+    for target: FullscreenSwipeTarget, size: CGSize, frame: CGRect, visibleFrame: CGRect
   ) -> CGPoint {
+    if target.centered {
+      return CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2)
+    }
     // Keep the panel strictly inside screen bounds; anchor `.up` below the menu bar / notch.
     let margin = Self.edgeMargin
-    switch direction {
+    switch target.direction {
     case .left:
       return CGPoint(x: frame.minX + margin, y: frame.midY - size.height / 2)
     case .right:
@@ -228,6 +238,7 @@ private struct FullscreenSwipeHUDView: View {
   let model: FullscreenSwipeHUDModel
 
   private var slideOffset: CGSize {
+    if model.centered { return .zero }
     let travel = CGFloat(20 * model.progress + 10 * model.overpull)
     switch model.direction {
     case .left: return CGSize(width: travel - 12, height: 0)
@@ -256,7 +267,8 @@ private struct FullscreenSwipeHUDView: View {
   }
 
   private var stageAlignment: Alignment {
-    switch model.direction {
+    if model.centered { return .center }
+    return switch model.direction {
     case .left: .leading
     case .right: .trailing
     case .up: .top

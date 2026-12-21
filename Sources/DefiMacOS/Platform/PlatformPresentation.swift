@@ -228,3 +228,13 @@ extension MacOSPlatform {
   }
   public var windowBorderPerformance: WindowBorderPerformance { presentationStatus.borders }
 }
+
+extension MacOSPlatform {
+  @MainActor package func showsFullscreen(on monitorID: MonitorID) -> Bool {
+    nativeFullscreenPlaceholderManager.showsFullscreen(on: monitorID)
+  }
+
+  @MainActor package func desktopAnchor(on monitorID: MonitorID) -> NSWindow? {
+    nativeFullscreenPlaceholderManager.desktopAnchor(on: monitorID)
+  }
+}

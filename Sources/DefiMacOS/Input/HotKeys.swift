@@ -1020,11 +1020,7 @@ final class InputMonitor: @unchecked Sendable {
       overviewSwipe?.ignore()
       return
     }
-    // The Overview hears of the swipe before it opens, so it opens on the fingers.
     deliverOverviewSwipe(swipe)
-    if swipe == .began(opening: true) {
-      deliver(HotKeyInvocation(command: "toggle-overview", timestamp: Double(event.timestamp) / 1_000_000_000))
-    }
   }
 
   /// Returns whether the gesture took the input.

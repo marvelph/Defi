@@ -605,7 +605,7 @@ final class ScrollPanDetents: @unchecked Sendable {
 }
 
 /// `.generic` gives a firmer tap for blind fullscreen swipes; `.alignment` stays subtle on the desktop.
-@MainActor func playScrollDetentHaptic(strong: Bool) {
+@MainActor package func playScrollDetentHaptic(strong: Bool) {
   NSHapticFeedbackManager.defaultPerformer.perform(strong ? .generic : .alignment, performanceTime: .now)
 }
 

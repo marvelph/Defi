@@ -272,7 +272,9 @@ public final class OverviewController: NSObject {
     animation: AnimationConfig = OverviewStyle.standard.animation,
     zoom: Double = OverviewStyle.standard.zoom,
     windowCornerRadius: Double = OverviewStyle.standard.cornerRadius,
-    windowPreviewsEnabled: Bool = OverviewStyle.standard.previewsEnabled
+    windowPreviewsEnabled: Bool = OverviewStyle.standard.previewsEnabled,
+    leavingFullscreen: MonitorID? = nil,
+    desktopAnchor: NSWindow? = nil
   ) {
     if isOpen {
       close()
@@ -289,7 +291,8 @@ public final class OverviewController: NSObject {
       }
       open(snapshot: snapshot, layout: layout, monitorLayouts: monitorLayouts, borders: borders,
         animation: animation, zoom: zoom,
-        windowCornerRadius: windowCornerRadius, windowPreviewsEnabled: windowPreviewsEnabled)
+        windowCornerRadius: windowCornerRadius, windowPreviewsEnabled: windowPreviewsEnabled,
+        leavingFullscreen: leavingFullscreen, desktopAnchor: desktopAnchor)
     }
   }
 
@@ -370,7 +373,9 @@ public final class OverviewController: NSObject {
     animation: AnimationConfig = OverviewStyle.standard.animation,
     zoom: Double = OverviewStyle.standard.zoom,
     windowCornerRadius: Double = OverviewStyle.standard.cornerRadius,
-    windowPreviewsEnabled: Bool = OverviewStyle.standard.previewsEnabled
+    windowPreviewsEnabled: Bool = OverviewStyle.standard.previewsEnabled,
+    leavingFullscreen: MonitorID? = nil,
+    desktopAnchor: NSWindow? = nil
   ) {
     // The swipe that asked for it went back before it could open.
     guard CACurrentMediaTime() >= skipsOpeningUntil else {
@@ -448,7 +453,10 @@ public final class OverviewController: NSObject {
       ? OverviewPanel.wallpaperFadeDuration : overviewOpenFadeDuration
     var zooming: [MonitorID: OverviewPanel] = [:]
     for (monitorID, panel) in panels {
-      if animationsEnabled, !AccessibilityDisplayOptions.shared.reduceMotion,
+      if leavingFullscreen != nil {
+        recordOpeningTransition("desktop", monitorID: monitorID)
+        panel.show(onDesktopOf: monitorID == leavingFullscreen ? desktopAnchor : nil)
+      } else if animationsEnabled, !AccessibilityDisplayOptions.shared.reduceMotion,
         let projection = projections[monitorID],
         let monitor = snapshot.monitors.first(where: { $0.id == monitorID }),
         let screen = screenForMonitor(monitorID),
@@ -474,8 +482,8 @@ public final class OverviewController: NSObject {
       }
     }
     let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    previousApplicationPID = frontmostPID.flatMap { $0 > 0 && $0 != getpid() ? $0 : nil }
-    focusFilterPanel(activateApplication: true)
+    previousApplicationPID = leavingFullscreen != nil ? nil : frontmostPID.flatMap { $0 > 0 && $0 != getpid() ? $0 : nil }
+    focusFilterPanel(activateApplication: true, leavingFullscreen: leavingFullscreen)
     // Cold pictures and panels upload before the zoom's clock starts, so it never plays unseen.
     let commitStart = CACurrentMediaTime()
     CATransaction.flush()
@@ -1843,9 +1851,10 @@ public final class OverviewController: NSObject {
     displayLinkMonitorIDs.removeAll(keepingCapacity: true)
   }
 
-  private func focusFilterPanel(activateApplication: Bool = false) {
+  private func focusFilterPanel(activateApplication: Bool = false, leavingFullscreen: MonitorID? = nil) {
     guard isOpen, !selectionCommitPending else { return }
     let candidates = [
+      leavingFullscreen,
       filterMonitorID,
       selection?.location.monitorID,
       snapshot?.activeMonitorID,
@@ -1857,9 +1866,10 @@ public final class OverviewController: NSObject {
       syncFilterInputFocusState()
       return
     }
-    if activateApplication && !NSApplication.shared.isActive, !nativeFullscreenSpaceShown.withLock({ $0 }) {
+    if activateApplication && !NSApplication.shared.isActive,
+      leavingFullscreen != nil || !nativeFullscreenSpaceShown.withLock({ $0 })
+    {
       // macOS routes HID keys and NSTextInputContext (IME) only to the active app's key window.
-      // Over a fullscreen Space, activating would switch to the desktop: the event tap types instead.
       NSApplication.shared.activate()
       AXUIElementSetAttributeValue(
         AXUIElementCreateApplication(getpid()), kAXFrontmostAttribute as CFString, kCFBooleanTrue)

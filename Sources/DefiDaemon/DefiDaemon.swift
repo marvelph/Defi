@@ -125,6 +125,9 @@ final class Daemon {
   @MainActor var overviewInputMode: @Sendable (Bool) -> Void = { _ in }
   var hotKeys: HotKeyManager?
   var overviewState = OverviewPresentationState()
+  @MainActor var overviewSwipeRoute = OverviewSwipeRoute()
+  @MainActor var overviewGestureMonitor: MonitorID?
+  @MainActor var overviewHaptics = false
   @MainActor var overviewController: OverviewController?
   var cheatsheetState = CheatsheetState()
   @MainActor var cheatsheetController: CheatsheetController?

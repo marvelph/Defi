@@ -342,17 +342,18 @@ func fullscreen(_ bench: Bench, _ rng: inout SeededRandom, _ rounds: Int) throws
     _ = try cmdTabKeyReturn(bench, ["key", String(try must(try bench.daemons().first, "IndexError")), "36"])
     nap(2.5)
     try bench.judge("fs-return", start, window, pids)
-    // The Overview opens over the fullscreen Space instead of switching to the desktop behind it.
+    // Only the first opening leaves fullscreen. Closing must keep the desktop active.
     func onFullscreenSpace() throws -> Bool {
       try fixture.windows().first { $0["windowNumber"].int == window }?["onActiveSpace"].truthy == true
     }
-    for _ in 0..<8 {
+    for attempt in 0..<8 {
       let shown = try onFullscreenSpace()
       try bench.act("fs-overview-open", ["toggle-overview"], settle: false, pause: 1.0)
-      let kept = try !shown || onFullscreenSpace()
-      bench.check("overview_space_switch", kept,
+      let opened = try bench.status()["overview"] == "open"
+      let onDesktop = try !onFullscreenSpace()
+      bench.check("overview_space_switch", shown == (attempt == 0) && opened && onDesktop,
         ["action": "fs-overview-open", "shownBefore": JSON(shown)])
-      try bench.act("fs-overview-close", ["toggle-overview"], pause: 0.5)
+      if opened { try bench.act("fs-overview-close", ["toggle-overview"], pause: 0.5) }
     }
     // Workspaces while it is fullscreen.
     try bench.act("fs-workspace", ["workspace", bench.otherWorkspace], direction: "vertical", pause: 0.3)

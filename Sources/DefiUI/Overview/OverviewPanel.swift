@@ -33,6 +33,10 @@ final class OverviewPanel {
   let monitorID: MonitorID
   let usesCapturedDesktop: Bool
   private let keyPanel: OverviewKeyPanel
+  private weak var desktopAnchor: NSWindow?
+  private static let normalBehavior: NSWindow.CollectionBehavior = [
+    .canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle,
+  ]
   var window: NSPanel { keyPanel }
   let view: OverviewView
   var isKeyWindow: Bool { keyPanel.isKeyWindow }
@@ -102,12 +106,7 @@ final class OverviewPanel {
     keyPanel.isExcludedFromWindowsMenu = true
     keyPanel.animationBehavior = .none
     keyPanel.level = .statusBar
-    keyPanel.collectionBehavior = [
-      .canJoinAllSpaces,
-      .fullScreenAuxiliary,
-      .stationary,
-      .ignoresCycle,
-    ]
+    keyPanel.collectionBehavior = Self.normalBehavior
     keyPanel.sharingType = .readOnly
     rootView = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
     rootView.wantsLayer = true
@@ -157,7 +156,7 @@ final class OverviewPanel {
     view.setDesktopImage(image, fadeDuration: fadeDuration)
   }
 
-  func show(fadeDuration: TimeInterval = 0) {
+  func show(fadeDuration: TimeInterval = 0, onDesktopOf anchor: NSWindow? = nil) {
     cancelSurfaceTransition()
     restoreWallpaperFade()
     view.wantsLayer = true
@@ -185,6 +184,15 @@ final class OverviewPanel {
         surfaceTask = nil
       }
     }
+    desktopAnchor = anchor
+    if let anchor {
+      // Order the panel on the desktop before activating so it slides in with the Space.
+      window.collectionBehavior = [.ignoresCycle]
+      anchor.addChildWindow(window, ordered: .above)
+      anchor.removeChildWindow(window)
+    } else {
+      window.collectionBehavior = Self.normalBehavior
+    }
     window.orderFrontRegardless()
   }
 
@@ -200,6 +208,8 @@ final class OverviewPanel {
   func presentSurfaceScene(_ scene: OverviewSurfaceScene, windowIDs: Set<WindowID>) {
     cancelSurfaceTransition()
     restoreWallpaperFade()
+    desktopAnchor = nil
+    window.collectionBehavior = Self.normalBehavior
     surfaceScene = scene
     progressChase.reset(to: 0)
     openingTransitionInProgress = true
@@ -553,6 +563,10 @@ final class OverviewPanel {
   }
 
   func focusFilterInput() {
+    if let anchor = desktopAnchor, NSApp.isActive {
+      desktopAnchor = nil
+      if !anchor.isOnActiveSpace { anchor.makeKeyAndOrderFront(nil) }
+    }
     keyPanel.allowsKey = true
     keyPanel.makeKeyAndOrderFront(nil)
     keyPanel.makeFirstResponder(view.filterField)
@@ -568,6 +582,7 @@ final class OverviewPanel {
     resignFilterInput()
     view.discardPreviewImages()
     window.orderOut(nil)
+    desktopAnchor = nil
   }
 }
 

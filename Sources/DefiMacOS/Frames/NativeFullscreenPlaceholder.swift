@@ -33,6 +33,14 @@ final class NativeFullscreenPlaceholderManager {
   var activationHandler: ((WindowID?) -> Void)?
   var selectionHandler: ((WindowID) -> Void)?
 
+  func showsFullscreen(on monitorID: MonitorID) -> Bool {
+    monitorsShowingFullscreenSpace(fullscreenWindows).contains(monitorID)
+  }
+
+  func desktopAnchor(on monitorID: MonitorID) -> NSWindow? {
+    anchors[monitorID]
+  }
+
   private var anchors: [MonitorID: NSPanel] = [:]
   private var suppressedMonitorIDs: Set<MonitorID> = []
   private var fullscreenWindows: [WindowID: pid_t] = [:]

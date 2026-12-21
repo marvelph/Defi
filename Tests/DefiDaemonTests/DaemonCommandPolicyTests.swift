@@ -118,6 +118,20 @@ struct DaemonCommandPolicyTests {
       parkedWindowIDs: [old]) == [other, floating])
   }
 
+  @Test func overviewSwipeWaitsForReleaseOnlyOnTheFullscreenDisplay() {
+    let display = MonitorID(rawValue: 1)
+    var route = OverviewSwipeRoute()
+    #expect(route.route(.began(opening: true), fullscreen: nil) == .follow)
+    #expect(route.route(.ended(commit: true), fullscreen: nil) == .follow)
+    for commit in [false, true] {
+      #expect(route.route(.began(opening: true), fullscreen: display) == .showIndicator(display, detent: false))
+      #expect(route.route(.changed(progress: 0.5), fullscreen: display) == .showIndicator(display, detent: true))
+      #expect(route.route(.changed(progress: 0.7), fullscreen: display) == .showIndicator(display, detent: false))
+      #expect(route.route(.ended(commit: commit), fullscreen: display) == .finishIndicator(open: commit))
+    }
+    #expect(route.route(.began(opening: false), fullscreen: display) == .follow)
+  }
+
   @Test func completedOverviewSelectionAllowsWarpUntilSuperseded() {
     let state = OverviewToggleState()
     state.recordControllerState(true, sessionGeneration: 1)

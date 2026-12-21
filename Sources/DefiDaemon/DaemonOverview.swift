@@ -7,6 +7,38 @@ import DefiRuntime
 import Foundation
 import DefiUI
 
+struct OverviewSwipeRoute {
+  enum Action: Equatable {
+    case follow
+    case showIndicator(MonitorID, detent: Bool)
+    case finishIndicator(open: Bool)
+  }
+
+  private var monitor: MonitorID?
+  private var armed = false
+
+  mutating func route(_ event: OverviewSwipeEvent, fullscreen: @autoclosure () -> MonitorID?) -> Action {
+    switch event {
+    case .began(let opening):
+      monitor = opening ? fullscreen() : nil
+      armed = false
+      guard let monitor else { return .follow }
+      return .showIndicator(monitor, detent: false)
+    case .changed(let progress):
+      guard let monitor else { return .follow }
+      let wasArmed = armed
+      armed = progress >= 0.5
+      return .showIndicator(monitor, detent: wasArmed != armed)
+    case .ended(let commit, _):
+      guard let monitor else { return .follow }
+      self.monitor = nil
+      return .finishIndicator(open: commit && monitor == fullscreen())
+    case .magnified, .scrolled:
+      return .follow
+    }
+  }
+}
+
 struct OverviewToggleRequest: Equatable, Sendable {
   let generation: UInt64
   let isOpen: Bool
@@ -164,11 +196,14 @@ extension Daemon {
             windowCornerRadius: config.overview.windowCornerRadius,
             windowPreviewsEnabled: config.overview.windowPreviews)
         } else {
+          let monitor = snapshot.activeMonitorID ?? snapshot.monitors.first?.id
+          let leaving = monitor.flatMap { platform.showsFullscreen(on: $0) ? $0 : nil }
           controller.toggle(snapshot: snapshot, layout: layout, monitorLayouts: monitorLayouts,
             borders: config.decorations.borders, animation: config.animation,
             zoom: config.overview.zoom,
             windowCornerRadius: config.overview.windowCornerRadius,
-            windowPreviewsEnabled: config.overview.windowPreviews)
+            windowPreviewsEnabled: config.overview.windowPreviews,
+            leavingFullscreen: leaving, desktopAnchor: leaving.flatMap { platform.desktopAnchor(on: $0) })
         }
       } else {
         controller.close()
@@ -189,6 +224,8 @@ extension Daemon {
       controller.showsSearchBar = config.overview.searchBar
       controller.freeScroll = config.overview.freeScroll
       controller.swipeFocusesHoveredWindow = config.input.overviewGestureFocusesHovered
+      overviewGestureMonitor = snapshot.activeMonitorID ?? snapshot.monitors.first?.id
+      overviewHaptics = config.input.haptics
       if controller.isOpen {
         controller.update(snapshot: snapshot, layout: layout, monitorLayouts: monitorLayouts,
           borders: config.decorations.borders, animation: config.animation,
@@ -227,13 +264,41 @@ extension Daemon {
   @MainActor func handleOverviewSwipe(_ swipe: OverviewSwipeEvent) {
     let controller = overviewController ?? makeOverviewController()
     overviewController = controller
-    controller.handleSwipe(swipe)
+    let fullscreen = overviewGestureMonitor
+    let route = overviewSwipeRoute.route(swipe, fullscreen:
+      fullscreen.flatMap { platform.showsFullscreen(on: $0) ? $0 : nil })
+    switch route {
+    case .showIndicator(let monitor, let detent):
+      guard case .changed(let progress) = swipe, !controller.isOpen else { return }
+      let hud = fullscreenSwipeHUDController ?? FullscreenSwipeHUDController()
+      fullscreenSwipeHUDController = hud
+      hud.update(fullscreenSwipeHUDState(travel: progress, scale: 1, stepSize: 1,
+        negative: FullscreenSwipeTarget(direction: .up, label: String(localized: "Overview"), centered: true),
+        positive: nil), on: monitor)
+      if detent && overviewHaptics { playScrollDetentHaptic(strong: true) }
+      return
+    case .finishIndicator(let open):
+      fullscreenSwipeHUDController?.close()
+      if open && !controller.isOpen { requestOverviewFromSwipe() }
+      return
+    case .follow:
+      controller.handleSwipe(swipe)
+      if swipe == .began(opening: true) { requestOverviewFromSwipe() }
+    }
     // A scroll changes nothing the presentation state reports.
     switch swipe {
     case .scrolled, .magnified: return
     default: break
     }
     publishOverviewState()
+  }
+
+  @MainActor private func requestOverviewFromSwipe() {
+    let timestamp = ProcessInfo.processInfo.systemUptime
+    NavigationActor.enqueue { [weak self] in
+      guard let self, !overviewState.isOpen, overviewToggleState.snapshot().desiredIsOpen != true else { return }
+      enqueueHotKey(HotKeyInvocation(command: "toggle-overview", timestamp: timestamp))
+    }
   }
 
   @MainActor private func makeOverviewController() -> OverviewController {

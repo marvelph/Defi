@@ -355,11 +355,11 @@ struct ScrollGestureTests {
     #expect(pans([4, 4, 4, 3, 2, 2, 1, 1]).isEmpty)
   }
 
-  /// The Overview hears of the swipe before the toggle that opens it, then follows it to the lift.
+  /// The daemon decides when to open based on where the swipe began.
   @MainActor
   @Test(.enabled(if: TrackpadGesture() != nil && !systemTrackpadSwipes(fingers: 3).vertical,
     "needs a trackpad with the three-finger vertical swipe left free"))
-  func `Three fingers swiped up open the Overview, follow it, and settle by the lift`() throws {
+  func `Three fingers report Overview progress and the release without toggling it`() throws {
     let trackpad = try #require(TrackpadGesture())
     let seen = Mutex<[String]>([])
     let monitor = InputMonitor(
@@ -406,7 +406,7 @@ struct ScrollGestureTests {
     while !done(), Date() < deadline { RunLoop.main.run(until: Date() + 0.01) }
     let names = seen.withLock { $0 }
     #expect(names.first == "began(true)")
-    #expect(names.dropFirst().first == "toggle-overview")
+    #expect(!names.contains("toggle-overview"))
     #expect(names.contains("changed"))
     // Stopped short of halfway: it goes back.
     #expect(names.last == "ended(false)")
